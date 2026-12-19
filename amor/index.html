@@ -1,0 +1,1723 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Para Ti — Ramo, Corazón e Hilo Rojo</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #000000;
+      color: #ffffff;
+      font-family: 'Inter', sans-serif;
+      overflow: hidden;
+    }
+
+    /* Capas principales de renderizado */
+    .stage-layer {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 1.05s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .stage-layer.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Efecto sutil de viñeta cinematográfica */
+    .vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at center, rgba(0,0,0,0) 56%, rgba(0,0,0,0.74) 100%);
+      z-index: 15;
+    }
+
+    /* Controles inferiores minimalistas con auto-desvanecimiento */
+    .hud-chrome {
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+
+    .hud-chrome.idle-faded {
+      opacity: 0.22;
+    }
+
+    .hud-chrome:hover,
+    .hud-chrome:focus-within {
+      opacity: 1 !important;
+    }
+
+    .glass-pill {
+      background: rgba(14, 14, 18, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      transition: all 0.25s ease;
+    }
+
+    .glass-pill:hover {
+      background: rgba(36, 14, 20, 0.85);
+      border-color: rgba(255, 30, 56, 0.45);
+    }
+
+    .glass-pill:active {
+      transform: scale(0.97);
+    }
+
+    .scene-tab.active-tab {
+      color: #ff2a45;
+      border-color: rgba(255, 42, 69, 0.45);
+      background: rgba(45, 10, 18, 0.78);
+    }
+
+    /* Carta de la Escena 4 */
+    .letter-scroll {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 42, 69, 0.45) transparent;
+    }
+    .letter-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .letter-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 42, 69, 0.45);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-black text-white antialiased">
+
+  <!-- Audio ambiental de fondo -->
+  <audio id="bg-audio" autoplay loop preload="auto" playsinline>
+    <source src="in-the-pool.mp3" type="audio/mpeg" />
+  </audio>
+  <input id="audio-file-input" type="file" accept="audio/*" class="hidden" />
+
+  <!-- ESCENA 1: Ramo Buchón 3D desde vista superior inclinada (Three.js WebGL) -->
+  <div id="scene-1-container" class="stage-layer active z-10"></div>
+
+  <!-- ESCENA 2: Corazón formado por "Te amo" en múltiples idiomas en rojo puro (Canvas 2D) -->
+  <div id="scene-2-container" class="stage-layer z-10">
+    <canvas id="heart-text-canvas"></canvas>
+  </div>
+
+  <!-- ESCENA 3: Manos y corazón de hilo rojo en arte ASCII / caracteres (Canvas 2D) -->
+  <div id="scene-3-container" class="stage-layer z-10">
+    <canvas id="hands-thread-canvas"></canvas>
+  </div>
+
+  <!-- ESCENA 4: Carta del primer mes -->
+  <div id="scene-4-container" class="stage-layer z-10 flex items-center justify-center px-4 sm:px-8 pt-6 pb-28">
+    <article class="letter-scroll glass-pill relative w-full max-w-2xl max-h-[74vh] overflow-y-auto rounded-3xl p-6 sm:p-10 text-neutral-100 shadow-2xl">
+      <div class="sticky top-0 z-10 flex items-center justify-between gap-3 mb-6 border-b border-white/10 pb-4 bg-[#0e0e12]/90 backdrop-blur-md">
+        <span class="text-xs uppercase tracking-[0.22em] text-[#ff2a45] font-semibold">Primer Mes</span>
+        <div class="flex items-center gap-1.5">
+          <button id="btn-scroll-up" type="button" class="glass-pill px-2.5 py-1 rounded-full text-xs text-neutral-200 cursor-pointer" title="Subir texto">↑ Subir</button>
+          <button id="btn-scroll-down" type="button" class="glass-pill px-2.5 py-1 rounded-full text-xs text-neutral-200 cursor-pointer" title="Bajar texto">↓ Bajar</button>
+        </div>
+      </div>
+      <div id="letter-paragraphs" class="space-y-4 text-sm sm:text-base leading-relaxed text-neutral-100/95">
+        <p>Este mes que estuvimos juntos pasó muy rápido. Sé que quizá no soy lo que esperabas en una relación, no fui tu primer «te amo» ni tu primer beso, y no sé qué vaya a pasar en el futuro, pero espero de corazón que esto vaya para bien y que podamos durar mucho tiempo juntos.</p>
+        <p>Sé que soy alguien complicado, no es la primera vez que alguien me lo dice, porque ni yo mismo me entiendo a veces. Perdón por ser alguien celoso, te juro que voy a cambiar eso, no quiero que mis inseguridades lleguen a afectar lo bonito que tenemos.</p>
+        <p>Tú eres alguien muy linda, alguien que no tiene por qué avergonzarse de quién es. Quiero ser tu lugar seguro, esa persona con la que puedas llorar y reír sin miedo a sentirte juzgada. Quiero enseñarte muchas cosas y también aprender muchas de ti. Perdón si soy muy cursi, pero es algo que siento de verdad y no quiero guardarme lo que siento por ti.</p>
+        <p>No te sientas mal conmigo, cuéntame cómo te sientes, tus problemas, tus preocupaciones y hasta las cosas más pequeñas que te pasen. Quiero escucharte y estar para apoyarte siempre que lo necesites. Quiero tener la confianza de hablar contigo de todo, que nunca tengamos que fingir que estamos bien cuando no lo estamos.</p>
+        <p>Si algún día nos enojamos o peleamos, espero que podamos arreglar las cosas hablando. No quiero que esto se acabe por malos entendidos ni por cosas que podamos solucionar. Quiero que aprendamos a entendernos, a tenernos paciencia y a mejorar juntos. No espero que todo sea perfecto, simplemente quiero que los dos pongamos de nuestra parte para que esto funcione.</p>
+        <p>Quiero estar contigo y eso tenlo por seguro. Tal vez no tenga mucho dinero ni pueda darte todo lo que quisiera, pero te voy a dar todo lo que esté en mis manos. Quiero darte mi tiempo, mi cariño, mi atención y todo el amor que tengo para ti. No sé qué nos espere en el futuro, pero me gustaría que pudiéramos vivir muchas cosas juntos y crear recuerdos que algún día podamos recordar con una sonrisa.</p>
+        <p>Espero que nunca dudes de lo mucho que te quiero y de lo importante que eres para mí. No sé si soy el mejor novio del mundo, pero sí quiero ser alguien que te haga sentir querida, valorada y feliz.</p>
+        <p>Feliz primer mes, mi niña. Espero que sea el primero de muchísimos más. Gracias por estar conmigo, por dejarme conocerte y por permitirme compartir una parte de mi vida contigo.</p>
+        <p>Y bueno, perdón por tanto texto y por ser tan cursi JAJAJA, pero de verdad tenía muchas cosas que quería decirte.</p>
+        <p class="text-[#ff4d63] font-semibold pt-1">Te amo muchísimo. ❤️</p>
+      </div>
+    </article>
+  </div>
+
+  <!-- Viñeta ambiental -->
+  <div class="vignette"></div>
+
+  <!-- Barra inferior ultra-minimalista con auto-fade -->
+  <footer id="hud-footer" class="hud-chrome fixed bottom-4 sm:bottom-6 left-0 right-0 z-20 flex flex-col items-center gap-2.5 px-4">
+    <!-- Barra de progreso sutil -->
+    <div class="flex items-center gap-1.5 w-full max-w-[300px] sm:max-w-sm">
+      <div class="flex-1 h-1 rounded-full bg-white/15 overflow-hidden">
+        <div id="prog-0" class="h-full w-0 bg-[#ff1e38] rounded-full transition-all duration-150"></div>
+      </div>
+      <div class="flex-1 h-1 rounded-full bg-white/15 overflow-hidden">
+        <div id="prog-1" class="h-full w-0 bg-[#ff1e38] rounded-full transition-all duration-150"></div>
+      </div>
+      <div class="flex-1 h-1 rounded-full bg-white/15 overflow-hidden">
+        <div id="prog-2" class="h-full w-0 bg-[#ff1e38] rounded-full transition-all duration-150"></div>
+      </div>
+      <div class="flex-1 h-1 rounded-full bg-white/15 overflow-hidden">
+        <div id="prog-3" class="h-full w-0 bg-[#ff1e38] rounded-full transition-all duration-150"></div>
+      </div>
+    </div>
+
+    <!-- Selectores discretos de escena + Repetir + Pausar + Cargar Audio -->
+    <div class="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
+      <button data-goto="0" id="tab-0" class="scene-tab active-tab glass-pill px-3 py-1.5 rounded-full text-[11px] font-medium tracking-wide cursor-pointer">
+        01 Ramo
+      </button>
+      <button data-goto="1" id="tab-1" class="scene-tab glass-pill px-3 py-1.5 rounded-full text-[11px] font-medium tracking-wide text-neutral-300 cursor-pointer">
+        02 Te Amo
+      </button>
+      <button data-goto="2" id="tab-2" class="scene-tab glass-pill px-3 py-1.5 rounded-full text-[11px] font-medium tracking-wide text-neutral-300 cursor-pointer">
+        03 Hilo Rojo
+      </button>
+      <button data-goto="3" id="tab-3" class="scene-tab glass-pill px-3 py-1.5 rounded-full text-[11px] font-medium tracking-wide text-neutral-300 cursor-pointer">
+        04 Carta
+      </button>
+
+      <button id="btn-replay-scene" class="glass-pill px-3 py-1.5 rounded-full text-[11px] text-neutral-300 flex items-center gap-1 cursor-pointer" title="Repetir escena actual">
+        <span>↺</span>
+        <span>Repetir</span>
+      </button>
+
+      <button id="btn-pause" class="glass-pill px-2.5 py-1.5 rounded-full text-[11px] text-neutral-300 cursor-pointer" title="Pausar / Reanudar">
+        <span id="icon-pause">❚❚</span>
+      </button>
+
+      <button id="btn-load-audio" class="glass-pill px-3 py-1.5 rounded-full text-[11px] text-neutral-300 flex items-center gap-1 cursor-pointer" title="Cargar tu archivo de audio">
+        <span>♪</span>
+        <span id="audio-label">Audio</span>
+      </button>
+    </div>
+  </footer>
+
+  <script>
+    /**
+     * ============================================================================
+     * CONTROLADOR DE ESTADO GLOBAL Y UTILIDADES
+     * ============================================================================
+     */
+    const AppState = {
+      currentScene: 0,
+      paused: false,
+      sceneElapsed: 0,
+      lastTimestamp: 0,
+      durations: [20.5, 22.5, 22.0, 42.0],
+      idleTimer: null
+    };
+
+    const sceneContainers = [
+      document.getElementById('scene-1-container'),
+      document.getElementById('scene-2-container'),
+      document.getElementById('scene-3-container'),
+      document.getElementById('scene-4-container')
+    ];
+    const progressBars = [
+      document.getElementById('prog-0'),
+      document.getElementById('prog-1'),
+      document.getElementById('prog-2'),
+      document.getElementById('prog-3')
+    ];
+    const sceneTabs = [
+      document.getElementById('tab-0'),
+      document.getElementById('tab-1'),
+      document.getElementById('tab-2'),
+      document.getElementById('tab-3')
+    ];
+    const hudFooter = document.getElementById('hud-footer');
+    const btnPause = document.getElementById('btn-pause');
+    const iconPause = document.getElementById('icon-pause');
+    const btnReplayScene = document.getElementById('btn-replay-scene');
+    const btnLoadAudio = document.getElementById('btn-load-audio');
+    const audioFileInput = document.getElementById('audio-file-input');
+    const audioLabel = document.getElementById('audio-label');
+    const bgAudio = document.getElementById('bg-audio');
+    bgAudio.volume = 0.75;
+
+    function smoothstep(edge0, edge1, x) {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    // Auto-fade del HUD tras 3.2s sin interacción para dejar el lienzo limpio
+    function bumpHudVisibility() {
+      hudFooter.classList.remove('idle-faded');
+      clearTimeout(AppState.idleTimer);
+      AppState.idleTimer = setTimeout(() => {
+        hudFooter.classList.add('idle-faded');
+      }, 3200);
+    }
+
+    window.addEventListener('pointermove', bumpHudVisibility);
+    window.addEventListener('pointerdown', bumpHudVisibility);
+    window.addEventListener('touchstart', bumpHudVisibility);
+
+    /**
+     * ============================================================================
+     * REPRODUCTOR Y CARGADOR DE AUDIO REAL DEL USUARIO
+     * ============================================================================
+     */
+    const UserAudioPlayer = (() => {
+      let currentObjectUrl = null;
+      let userPaused = false;
+
+      async function tryPlay() {
+        if (!bgAudio.src || userPaused || AppState.paused) return;
+        try {
+          await bgAudio.play();
+        } catch {
+          // Respaldo automático en la primera interacción del usuario.
+        }
+      }
+
+      function loadFile(file) {
+        if (!file) return;
+        if (currentObjectUrl) {
+          URL.revokeObjectURL(currentObjectUrl);
+        }
+        currentObjectUrl = URL.createObjectURL(file);
+        bgAudio.src = currentObjectUrl;
+        bgAudio.load();
+        userPaused = false;
+        audioLabel.textContent = file.name.length > 14 ? `${file.name.slice(0, 12)}…` : file.name;
+        tryPlay();
+      }
+
+      function setPaused(paused) {
+        userPaused = paused;
+        if (paused) {
+          bgAudio.pause();
+        } else {
+          tryPlay();
+        }
+      }
+
+      function installListeners() {
+        btnLoadAudio.addEventListener('click', () => {
+          audioFileInput.click();
+          bumpHudVisibility();
+        });
+
+        audioFileInput.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          loadFile(file);
+        });
+
+        const unlock = () => {
+          if (!userPaused && !AppState.paused && bgAudio.paused && bgAudio.src) {
+            tryPlay();
+          }
+        };
+        window.addEventListener('pointerdown', unlock, { passive: true });
+        window.addEventListener('touchstart', unlock, { passive: true });
+        window.addEventListener('keydown', unlock, { passive: true });
+      }
+
+      return { installListeners, tryPlay, setPaused };
+    })();
+
+    /**
+     * ============================================================================
+     * ESCENA 1: RAMO BUCHÓN 3D DE TULIPANES ROJOS Y ROSAS CON FORRO NEGRO
+     * ============================================================================
+     */
+    const BouquetScene = (() => {
+      let scene, camera, renderer, pointsMesh, geometry, material;
+      let bouquetGroup;
+      let isDragging = false;
+      let prevPointer = { x: 0, y: 0 };
+      let userYaw = 0;
+      let userPitch = 0;
+      let initialized = false;
+
+      function createParticleTexture() {
+        const size = 64;
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext('2d');
+
+        const grad = ctx.createRadialGradient(size * 0.42, size * 0.38, 2, size * 0.5, size * 0.5, size * 0.48);
+        grad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+        grad.addColorStop(0.46, 'rgba(255, 255, 255, 0.94)');
+        grad.addColorStop(0.8, 'rgba(255, 255, 255, 0.38)');
+        grad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(size / 2, size / 2, size * 0.48, 0, Math.PI * 2);
+        ctx.fill();
+
+        return new THREE.CanvasTexture(c);
+      }
+
+      function buildBouquetPointCloud() {
+        const positions = [];
+        const colors = [];
+        const buildOrder = [];
+
+        const lightDir = new THREE.Vector3(0.35, 0.92, 0.45).normalize();
+        const tmpColor = new THREE.Color();
+        const normal = new THREE.Vector3();
+
+        function pushPoint(x, y, z, nx, ny, nz, baseHex, rimBoost = 0.0) {
+          positions.push(x, y, z);
+
+          normal.set(nx, ny, nz).normalize();
+          const ndotl = Math.max(0, normal.dot(lightDir));
+          const shade = 0.36 + 0.64 * Math.pow(ndotl, 0.82) + rimBoost;
+
+          tmpColor.setHex(baseHex);
+          tmpColor.multiplyScalar(clamp(shade, 0.14, 1.48));
+          colors.push(tmpColor.r, tmpColor.g, tmpColor.b);
+
+          const radial = Math.hypot(x, z) * 0.05;
+          const normH = clamp((y + 3.5 + radial) / 7.2, 0, 1);
+          buildOrder.push(normH);
+        }
+
+        // 1. Tallos y follaje verde oscuro en la base
+        const stemCount = 34;
+        for (let s = 0; s < stemCount; s++) {
+          const a = (s / stemCount) * Math.PI * 2 + (s % 3) * 0.18;
+          const spreadTop = 0.28 + (s % 5) * 0.28;
+          const spreadBot = 0.05 + (s % 4) * 0.05;
+          const steps = 40;
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const y = lerp(-3.35, 1.2, t);
+            const r = lerp(spreadBot, spreadTop, Math.pow(t, 1.2));
+            const x = Math.cos(a) * r + Math.sin(t * 4 + s) * 0.04;
+            const z = Math.sin(a) * r + Math.cos(t * 4 + s) * 0.04;
+            const greenHex = (i + s) % 2 === 0 ? 0x164228 : 0x1f5c38;
+            pushPoint(x, y, z, Math.cos(a), 0.3, Math.sin(a), greenHex, 0.05);
+          }
+        }
+
+        // Hojas verdes de tulipán alrededor del perímetro interior del papel
+        const leafCount = 24;
+        for (let l = 0; l < leafCount; l++) {
+          const baseAngle = (l / leafCount) * Math.PI * 2;
+          const uSteps = 24;
+          const vSteps = 8;
+          for (let u = 0; u <= uSteps; u++) {
+            const tu = u / uSteps;
+            const width = Math.sin(tu * Math.PI) * 0.34;
+            const radialOut = 0.75 + tu * 1.65;
+            const y = 0.15 + Math.sin(tu * Math.PI * 0.85) * 1.55;
+            for (let v = -vSteps; v <= vSteps; v++) {
+              const tv = v / vSteps;
+              const offsetAngle = baseAngle + tv * (width / Math.max(0.4, radialOut));
+              const r = radialOut - Math.abs(tv) * 0.12;
+              const x = Math.cos(offsetAngle) * r;
+              const z = Math.sin(offsetAngle) * r;
+              const leafHex = Math.abs(tv) > 0.7 ? 0x2f7a4d : 0x17472b;
+              pushPoint(x, y, z, Math.cos(offsetAngle) * 0.5, 0.85, Math.sin(offsetAngle) * 0.5, leafHex, 0.08);
+            }
+          }
+        }
+
+        // 2. Forro de papel negro elegante en capas
+        const layers = [
+          { yMin: -3.45, yMax: 2.15, rBot: 0.28, rTop: 2.88, folds: 7, phase: 0.0, foldAmp: 0.22 },
+          { yMin: -3.35, yMax: 2.42, rBot: 0.34, rTop: 3.16, folds: 9, phase: 0.45, foldAmp: 0.28 }
+        ];
+
+        layers.forEach((layer, layerIdx) => {
+          const hSteps = 90;
+          const aSteps = 165;
+          for (let ih = 0; ih <= hSteps; ih++) {
+            const th = ih / hSteps;
+            const yBase = lerp(layer.yMin, layer.yMax, th);
+            const waist = Math.exp(-Math.pow((th - 0.22) / 0.11, 2)) * 0.18;
+            const rBase = lerp(layer.rBot, layer.rTop, Math.pow(th, 1.15)) - waist;
+
+            for (let ia = 0; ia < aSteps; ia++) {
+              const theta = (ia / aSteps) * Math.PI * 2;
+              const backCrown = Math.max(0, -Math.sin(theta)) * 0.36 * Math.pow(th, 1.5);
+              const y = yBase + backCrown;
+
+              const foldWave = Math.sin(theta * layer.folds + layer.phase + th * 1.4);
+              const r = rBase + foldWave * layer.foldAmp * smoothstep(0.15, 0.95, th);
+
+              const x = Math.cos(theta) * r;
+              const z = Math.sin(theta) * r;
+
+              const isTopEdge = th > 0.965;
+              const isCrease = Math.abs(foldWave) > 0.86;
+
+              let paperHex = layerIdx === 0 ? 0x16171c : 0x1e2028;
+              let rim = 0.05;
+              if (isTopEdge) {
+                paperHex = 0x5c6072;
+                rim = 0.48;
+              } else if (isCrease) {
+                paperHex = 0x353846;
+                rim = 0.24;
+              }
+
+              const nx = Math.cos(theta) + foldWave * 0.35;
+              const nz = Math.sin(theta) + foldWave * 0.35;
+              pushPoint(x, y, z, nx, 0.3, nz, paperHex, rim);
+            }
+          }
+        });
+
+        // Moño y cintas negras satinadas en la cintura
+        const bowY = -1.85;
+        for (let ia = 0; ia < 90; ia++) {
+          const theta = (ia / 90) * Math.PI * 2;
+          for (let band = -2; band <= 2; band++) {
+            const r = 0.56;
+            pushPoint(Math.cos(theta) * r, bowY + band * 0.045, Math.sin(theta) * r, Math.cos(theta), 0.1, Math.sin(theta), 0x2f3340, 0.28);
+          }
+        }
+        for (const side of [-1, 1]) {
+          for (let t = 0; t <= 40; t++) {
+            const u = t / 40;
+            const loopAngle = u * Math.PI * 2;
+            const lx = side * (0.14 + Math.sin(loopAngle * 0.5) * 0.58);
+            const ly = bowY + Math.sin(loopAngle) * 0.22;
+            const lz = 0.56 + Math.sin(loopAngle * 0.5) * 0.28;
+            for (let w = -2; w <= 2; w++) {
+              pushPoint(lx, ly + w * 0.03, lz, side * 0.4, 0.5, 0.8, 0x3b3f4f, 0.32);
+            }
+          }
+          for (let d = 0; d <= 36; d++) {
+            const td = d / 36;
+            const rx = side * (0.14 + td * 0.42 + Math.sin(td * 5) * 0.05);
+            const ry = bowY - td * 1.25;
+            const rz = 0.62 + td * 0.18;
+            for (let w = -1; w <= 1; w++) {
+              pushPoint(rx + w * 0.03, ry, rz, 0, 0.2, 1, 0x2e313e, 0.25);
+            }
+          }
+        }
+
+        // 3. Cúpula exuberante de tulipanes rojos y rosas
+        const tulipSpecs = [];
+        const totalTulips = 62;
+        const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+
+        for (let i = 0; i < totalTulips; i++) {
+          const frac = (i + 0.5) / totalTulips;
+          const phi = Math.acos(1 - frac * 0.72);
+          const theta = i * goldenAngle;
+
+          const domeRadius = 2.58 + Math.sin(i * 1.7) * 0.11;
+          const cx = domeRadius * Math.sin(phi) * Math.cos(theta);
+          const cz = domeRadius * Math.sin(phi) * Math.sin(theta);
+          const cy = 0.52 + domeRadius * Math.cos(phi) * 0.86;
+
+          const isRed = (i % 2 === 0) || (i % 5 === 1);
+          const variant = i % 3;
+
+          tulipSpecs.push({
+            pos: new THREE.Vector3(cx, cy, cz),
+            dir: new THREE.Vector3(cx * 0.82, cy + 0.72, cz * 0.82).normalize(),
+            scale: 0.35 + (i % 4) * 0.022,
+            isRed,
+            variant,
+            rotY: theta + i * 0.5
+          });
+        }
+
+        const upVec = new THREE.Vector3(0, 1, 0);
+        const quat = new THREE.Quaternion();
+        const localPt = new THREE.Vector3();
+        const localNrm = new THREE.Vector3();
+
+        tulipSpecs.forEach((tulip) => {
+          quat.setFromUnitVectors(upVec, tulip.dir);
+
+          let baseColorHex, tipColorHex, innerColorHex;
+          if (tulip.isRed) {
+            baseColorHex = tulip.variant === 0 ? 0xa30b24 : 0xc4122e;
+            tipColorHex = tulip.variant === 0 ? 0xff2949 : 0xf43f5e;
+            innerColorHex = 0x5c0413;
+          } else {
+            baseColorHex = tulip.variant === 1 ? 0xde3b6e : 0xed618c;
+            tipColorHex = tulip.variant === 1 ? 0xffa3bf : 0xffb8ce;
+            innerColorHex = 0xa11b48;
+          }
+
+          const cBase = new THREE.Color(baseColorHex);
+          const cTip = new THREE.Color(tipColorHex);
+          const cInner = new THREE.Color(innerColorHex);
+          const cBlend = new THREE.Color();
+
+          for (let p = 0; p < 6; p++) {
+            const isOuter = p >= 3;
+            const petalAngle = tulip.rotY + (p % 3) * ((Math.PI * 2) / 3) + (isOuter ? Math.PI / 3 : 0);
+
+            const uSteps = 15;
+            const vSteps = 9;
+
+            for (let iu = 0; iu <= uSteps; iu++) {
+              const u = iu / uSteps;
+              const cupProfile = Math.sin(Math.pow(u, 0.72) * Math.PI * 0.86);
+              const petalWidth = Math.sin(Math.pow(u, 0.65) * Math.PI) * (isOuter ? 0.62 : 0.54);
+              const radialDist = (isOuter ? 0.24 : 0.17) + cupProfile * (isOuter ? 0.44 : 0.36);
+              const height = u * (isOuter ? 1.38 : 1.44);
+
+              for (let iv = -vSteps; iv <= vSteps; iv++) {
+                const v = iv / vSteps;
+                const arcAngle = v * petalWidth * 1.35;
+                const bowlCurve = (1 - v * v) * 0.11;
+                const r = radialDist + bowlCurve;
+
+                const totalA = petalAngle + arcAngle;
+                const lx = Math.cos(totalA) * r * tulip.scale;
+                const lz = Math.sin(totalA) * r * tulip.scale;
+                const ly = (height - 0.35) * tulip.scale;
+
+                localPt.set(lx, ly, lz).applyQuaternion(quat).add(tulip.pos);
+                localNrm.set(Math.cos(totalA), 0.42 - u * 0.22, Math.sin(totalA)).applyQuaternion(quat);
+
+                cBlend.copy(isOuter ? cBase : cInner).lerp(cTip, Math.pow(u, 1.32) * 0.86 + Math.abs(v) * 0.14);
+
+                pushPoint(
+                  localPt.x,
+                  localPt.y,
+                  localPt.z,
+                  localNrm.x,
+                  localNrm.y,
+                  localNrm.z,
+                  cBlend.getHex(),
+                  u > 0.82 ? 0.28 : 0.09
+                );
+              }
+            }
+          }
+        });
+
+        // 4. Destellos flotantes sutiles alrededor
+        for (let i = 0; i < 200; i++) {
+          const theta = Math.random() * Math.PI * 2;
+          const r = 2.8 + Math.random() * 2.1;
+          const y = -1.8 + Math.random() * 5.2;
+          const isPink = Math.random() > 0.45;
+          pushPoint(
+            Math.cos(theta) * r,
+            y,
+            Math.sin(theta) * r,
+            0, 1, 0,
+            isPink ? 0xff7aa2 : 0xe11d48,
+            0.35
+          );
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        geo.setAttribute('aBuild', new THREE.Float32BufferAttribute(buildOrder, 1));
+        return geo;
+      }
+
+      function init() {
+        if (initialized) return;
+        try {
+          const container = sceneContainers[0];
+          scene = new THREE.Scene();
+
+          camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+          camera.position.set(0, 6.2, 7.2);
+
+          renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+          renderer.setSize(window.innerWidth, window.innerHeight);
+          renderer.setClearColor(0x000000, 1);
+          container.appendChild(renderer.domElement);
+
+          bouquetGroup = new THREE.Group();
+          scene.add(bouquetGroup);
+
+          geometry = buildBouquetPointCloud();
+          const spriteTex = createParticleTexture();
+
+          material = new THREE.ShaderMaterial({
+            uniforms: {
+              uTime: { value: 0 },
+              uBuildProgress: { value: 0 },
+              uPointSize: { value: Math.min(window.innerWidth, window.innerHeight) * 0.0158 },
+              uSprite: { value: spriteTex }
+            },
+            vertexShader: `
+              attribute vec3 color;
+              attribute float aBuild;
+              uniform float uTime;
+              uniform float uBuildProgress;
+              uniform float uPointSize;
+              varying vec3 vColor;
+              varying float vAlpha;
+
+              void main() {
+                float localP = clamp((uBuildProgress - aBuild * 0.78) / 0.22, 0.0, 1.0);
+                float ease = localP * localP * (3.0 - 2.0 * localP);
+
+                vec3 pos = position;
+                float scatter = (1.0 - ease);
+                pos.y += scatter * 1.45;
+                pos.xz *= (1.0 + scatter * 0.42);
+
+                pos.y += sin(uTime * 1.6 + position.x * 2.0 + position.z * 2.0) * 0.018 * ease;
+
+                vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+                gl_Position = projectionMatrix * mvPosition;
+
+                gl_PointSize = (uPointSize * (0.45 + 0.55 * ease)) * (6.2 / -mvPosition.z);
+                vColor = color;
+                vAlpha = ease;
+              }
+            `,
+            fragmentShader: `
+              uniform sampler2D uSprite;
+              varying vec3 vColor;
+              varying float vAlpha;
+
+              void main() {
+                if (vAlpha <= 0.01) discard;
+                vec4 tex = texture2D(uSprite, gl_PointCoord);
+                if (tex.a < 0.08) discard;
+                gl_FragColor = vec4(vColor, tex.a * vAlpha * 0.96);
+              }
+            `,
+            transparent: true,
+            depthWrite: true
+          });
+
+          pointsMesh = new THREE.Points(geometry, material);
+          bouquetGroup.add(pointsMesh);
+
+          const dom = renderer.domElement;
+          dom.addEventListener('pointerdown', (e) => {
+            isDragging = true;
+            prevPointer.x = e.clientX;
+            prevPointer.y = e.clientY;
+          });
+
+          window.addEventListener('pointermove', (e) => {
+            if (!isDragging || AppState.currentScene !== 0) return;
+            const dx = e.clientX - prevPointer.x;
+            const dy = e.clientY - prevPointer.y;
+            prevPointer.x = e.clientX;
+            prevPointer.y = e.clientY;
+            userYaw += dx * 0.0075;
+            userPitch = clamp(userPitch + dy * 0.0055, -0.55, 0.55);
+          });
+
+          window.addEventListener('pointerup', () => {
+            isDragging = false;
+          });
+
+          initialized = true;
+        } catch (err) {
+          console.error('Error al inicializar BouquetScene:', err);
+        }
+      }
+
+      function reset() {
+        userYaw = 0;
+        userPitch = 0;
+        if (material) {
+          material.uniforms.uBuildProgress.value = 0;
+        }
+      }
+
+      function resize() {
+        if (!initialized) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        material.uniforms.uPointSize.value = Math.min(window.innerWidth, window.innerHeight) * 0.0158;
+      }
+
+      function update(elapsed, totalDuration) {
+        if (!initialized) return;
+
+        const buildP = clamp(elapsed / 6.0, 0, 1);
+        material.uniforms.uBuildProgress.value = buildP;
+        material.uniforms.uTime.value = elapsed;
+
+        const autoRotY = elapsed * 0.42;
+        const gentleTiltX = 0.14 + Math.sin(elapsed * 0.55) * 0.05;
+        bouquetGroup.rotation.y = autoRotY + userYaw;
+        bouquetGroup.rotation.x = gentleTiltX + userPitch;
+
+        const zoomP = smoothstep(11.8, totalDuration - 0.5, elapsed);
+        const camY = lerp(6.35, 3.65, zoomP);
+        const camZ = lerp(6.95, 2.85, zoomP);
+        camera.position.set(0, camY, camZ);
+        camera.lookAt(0, lerp(0.35, 1.35, zoomP), 0);
+
+        renderer.render(scene, camera);
+      }
+
+      return { init, reset, resize, update };
+    })();
+
+    /**
+     * ============================================================================
+     * ESCENA 2: CORAZÓN MULTILINGÜE ("TE AMO" EN ROJO PURO #ff1e38)
+     * ============================================================================
+     */
+    const MultilingualHeartScene = (() => {
+      const canvas = document.getElementById('heart-text-canvas');
+      const ctx = canvas.getContext('2d');
+
+      const UNIQUE_LOVE_PHRASES = [
+        "Te amo", "I love you", "Je t'aime", "Ti amo", "Ich liebe dich",
+        "Eu te amo", "Ik hou van jou", "Jag älskar dig", "Seni seviyorum", "Mahal kita",
+        "Anh yêu em", "Szeretlek", "Miluji tě", "Kocham cię", "Te iubesc",
+        "Jeg elsker deg", "Rakastan sinua", "Volim te", "Maite zaitut", "T'estimo",
+        "Quérote", "Aloha wau iā 'oe", "Aroha ahau ki a koe", "Nakupenda", "Ngiyakuthanda",
+        "Ke a go rata", "Mo ni fe re", "A hụrụ m gị n'anya", "Ina son ku", "Waan ku jeclahay",
+        "Tiako ianao", "Aku cinta kamu", "Saya cintakan awak", "Ngo oi nei", "Gua ai li",
+        "Taim i' ngra leat", "Rwy'n dy garu di", "Tha gaol agam ort", "Ég elska þig", "Jeg elsker dig",
+        "Es tevi mīlu", "Aš tave myliu", "Ma armastan sind", "Men seni sevaman", "Mən səni sevirəm",
+        "Kuyayki", "Rohayhu", "Nimitztlazohtla", "In k'áatech", "Mi amas vin",
+        "Inhobbok", "Ti tengu caru", "T'amu", "S'agapo", "Ik hâld fan dy",
+        "Ech hunn dech gär", "Ich lieb di", "I mog di", "Mi lobi yu", "Mwen renmen ou",
+        "Mi stimabo", "Ou te alofa ia te oe", "Ofa atu", "Au domoni iko", "Kuv hlub koj",
+        "Ngiyakutsandza", "Ndikukonda", "Ndinokuda", "Bhi gradh agam ort", "Amo-te",
+        "愛してる", "사랑해", "Я тебя люблю", "أحبك", "Σ' αγαπώ",
+        "ฉันรักคุณ", "मैं तुमसे प्यार करता हूँ", "Обичам те", "Я тебе кохаю", "אני אוהב אותך",
+        "እወድሃለሁ", "我爱你", "Люблю цябе", "Мен сені сүйемін", "Мен сени сүйөм",
+        "Ман туро дӯст медорам", "Ես քեզ սիրում եմ", "მიყვარხარ", "دوستت دارم", "زه تا سره مینه لرم",
+        "میں تم سے پیار کرتا ہوں", "আমি তোমায় ভালোবাসি", "હું તને પ્રેમ કરું છું", "मी तुझ्यावर प्रेम करतो", "ನಾನು ನಿನ್ನನ್ನು ಪ್ರೀತಿಸುತ್ತೇನೆ",
+        "ഞാൻ നിന്നെ സ്നേഹിക്കുന്നു", "நான் உன்னை காதலிக்கிறேன்", "నేను నిన్ను ప్రేమిస్తున్నాను", "මම ඔයාට ආදරෙයි", "မင်းကိုချစ်တယ်",
+        "ខ្ញុំស្រឡាញ់អ្នក", "ຂ້ອຍຮັກເຈົ້າ", "Би чамд хайртай", "Tora dost daram", "Nga yawm koj",
+        "Phurba la ga", "Wa'ab'in", "Yaxk'in", "Mi te amo", "Te amu",
+        "Ta gra agam duit", "Caru ti", "K'achaj", "Che'en k'aax", "Uya'ay",
+        "S'agapao", "Ek het jou lief", "Unë të dua", "Te dua", "Ljubim te",
+        "Obicham te", "Lubim ta", "Ľúbim ťa", "Volim tebe", "Mi amas cin",
+        "Kuv hlub koj heev", "Ngiyakuthanda kakhulu", "Mina ngiyakuthanda", "Ti voglio bene", "Je t'adore",
+        "Te quiero mucho", "Amo-te muito", "Te amo con el alma", "Eres mi vida", "Mi corazón es tuyo",
+        "Siempre te amaré"
+      ];
+
+      const UNIQUE_SET = Array.from(new Set(UNIQUE_LOVE_PHRASES));
+
+      let perimeterItems = [];
+      let interiorItems = [];
+      let heartCenter = { x: 0, y: 0 };
+      let heartScale = 1;
+      let width = 0;
+      let height = 0;
+      let dpr = 1;
+      let bgMotes = [];
+
+      function initBgMotes() {
+        bgMotes = [];
+        const count = width < 640 ? 42 : 68;
+        const glyphs = ['♥', '·', '✦', '•', '✧'];
+        for (let i = 0; i < count; i++) {
+          const isSymbol = i % 4 === 0;
+          bgMotes.push({
+            x: Math.random() * width,
+            y: Math.random() * height,
+            vy: -(6 + Math.random() * 14),
+            vx: (Math.random() - 0.5) * 6,
+            size: isSymbol ? (8 + Math.random() * 6) : (1.1 + Math.random() * 2.1),
+            alpha: 0.14 + Math.random() * 0.36,
+            phase: Math.random() * Math.PI * 2,
+            speed: 1.2 + Math.random() * 2.2,
+            glyph: isSymbol ? glyphs[i % glyphs.length] : null,
+            isWarm: Math.random() > 0.3
+          });
+        }
+      }
+
+      // Ecuación paramétrica del corazón (x en [-16, 16], y en [-17, 13])
+      function evalHeartParam(t) {
+        const s = Math.sin(t);
+        const x = 16 * s * s * s;
+        const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+        return { x, y };
+      }
+
+      // Calcula los límites horizontales [minX, maxX] de la silueta del corazón en una coordenada Y dada
+      function getHeartSpanAtY(yVal) {
+        const samples = 360;
+        let minX = Infinity;
+        let maxX = -Infinity;
+        for (let i = 0; i < samples; i++) {
+          const t = (i / samples) * Math.PI * 2;
+          const pt = evalHeartParam(t);
+          const nextPt = evalHeartParam(((i + 1) / samples) * Math.PI * 2);
+          if ((pt.y <= yVal && nextPt.y >= yVal) || (nextPt.y <= yVal && pt.y >= yVal)) {
+            const denom = nextPt.y - pt.y;
+            const frac = Math.abs(denom) < 1e-6 ? 0.5 : clamp((yVal - pt.y) / denom, 0, 1);
+            const xCross = lerp(pt.x, nextPt.x, frac);
+            if (xCross < minX) minX = xCross;
+            if (xCross > maxX) maxX = xCross;
+          }
+        }
+        if (minX === Infinity || maxX === -Infinity) return null;
+        return { minX, maxX };
+      }
+
+      function buildLayout() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        const isMobile = width < 640;
+        const minDim = Math.min(width * 0.92, height * 0.82);
+        heartScale = minDim / 33.5;
+
+        heartCenter = {
+          x: width * 0.5,
+          y: height * 0.48 - 2.0 * heartScale
+        };
+
+        initBgMotes();
+
+        const fontSize = Math.max(9.5, Math.round(heartScale * (isMobile ? 0.64 : 0.58)));
+        ctx.font = `700 ${fontSize}px 'JetBrains Mono', 'Courier New', monospace`;
+
+        let phraseCursor = 0;
+        const nextUniquePhrase = () => {
+          const phrase = UNIQUE_SET[phraseCursor % UNIQUE_SET.length];
+          phraseCursor++;
+          return phrase;
+        };
+
+        // 1. Contorno exterior con frases únicas en múltiples idiomas
+        perimeterItems = [];
+        const perimSteps = 64;
+        const perimExclusionRadius = Math.max(fontSize * 1.35, heartScale * 1.55);
+        for (let i = 0; i < perimSteps; i++) {
+          const t = (i / perimSteps) * Math.PI * 2;
+          const pt = evalHeartParam(t);
+          perimeterItems.push({
+            idx: i,
+            text: nextUniquePhrase(),
+            x: heartCenter.x + pt.x * heartScale,
+            y: heartCenter.y - pt.y * heartScale
+          });
+        }
+
+        // 2. Relleno interior en filas horizontales con frases multilingües (sin colisionar con el contorno)
+        interiorItems = [];
+        const rowCount = isMobile ? 22 : 26;
+        const yTop = 11.4;
+        const yBot = -15.2;
+
+        for (let r = 0; r < rowCount; r++) {
+          const tr = r / (rowCount - 1);
+          const yVal = lerp(yTop, yBot, tr);
+          const span = getHeartSpanAtY(yVal);
+          if (!span) continue;
+
+          const inset = 2.05;
+          const leftMath = span.minX + inset;
+          const rightMath = span.maxX - inset;
+          if (rightMath <= leftMath) continue;
+
+          const leftPx = heartCenter.x + leftMath * heartScale;
+          const rightPx = heartCenter.x + rightMath * heartScale;
+          const rowPxY = heartCenter.y - yVal * heartScale;
+
+          const linePhrase = nextUniquePhrase();
+          const phraseWidth = ctx.measureText(linePhrase).width;
+          const spacing = Math.max(phraseWidth + fontSize * 0.85, fontSize * 4.7);
+          const totalSpanPx = rightPx - leftPx;
+          const cols = Math.max(1, Math.floor(totalSpanPx / spacing));
+
+          for (let c = 0; c < cols; c++) {
+            const frac = cols === 1 ? 0.5 : (c + 0.5) / cols;
+            const px = lerp(leftPx, rightPx, frac);
+            const tooCloseToContour = perimeterItems.some(
+              (p) => Math.hypot(p.x - px, p.y - rowPxY) < perimExclusionRadius
+            );
+            if (tooCloseToContour) continue;
+
+            interiorItems.push({
+              row: r,
+              col: c,
+              text: c === 0 ? linePhrase : nextUniquePhrase(),
+              x: px,
+              y: rowPxY
+            });
+          }
+        }
+      }
+
+      function reset() {
+        buildLayout();
+      }
+
+      function resize() {
+        buildLayout();
+      }
+
+      function update(elapsed) {
+        if (!width || !height) buildLayout();
+
+        ctx.clearRect(0, 0, width, height);
+        ctx.fillStyle = '#050507';
+        ctx.fillRect(0, 0, width, height);
+
+        const perimProgress = clamp(elapsed / 4.8, 0, 1);
+        const fillProgress = clamp((elapsed - 4.4) / 9.8, 0, 1);
+
+        const visiblePerim = perimProgress * perimeterItems.length;
+        const visibleFill = fillProgress * interiorItems.length;
+
+        const readyP = clamp((elapsed - 13.8) / 1.8, 0, 1);
+        const beat = 1 + readyP * (Math.pow(Math.sin(elapsed * 3.2), 6) * 0.025);
+
+        const visualCenterY = heartCenter.y + 2.0 * heartScale;
+        const auraRadius = Math.max(width, height) * 0.42;
+        const auraPulse = 0.88 + 0.12 * Math.sin(elapsed * 2.4) + readyP * (Math.pow(Math.sin(elapsed * 3.2), 6) * 0.16);
+
+        ctx.save();
+        const radialBg = ctx.createRadialGradient(
+          heartCenter.x, visualCenterY, 10,
+          heartCenter.x, visualCenterY, auraRadius
+        );
+        radialBg.addColorStop(0.0, `rgba(255, 30, 56, ${0.24 * auraPulse})`);
+        radialBg.addColorStop(0.45, `rgba(130, 8, 28, ${0.12 * auraPulse})`);
+        radialBg.addColorStop(1.0, 'rgba(5, 5, 7, 0)');
+        ctx.fillStyle = radialBg;
+        ctx.fillRect(0, 0, width, height);
+
+        const ringBaseR = heartScale * 19.2;
+        ctx.strokeStyle = 'rgba(255, 30, 56, 0.14)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(heartCenter.x, visualCenterY, ringBaseR * (0.98 + 0.02 * Math.sin(elapsed * 1.4)), 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.setLineDash([3, 7]);
+        ctx.strokeStyle = 'rgba(255, 90, 110, 0.12)';
+        ctx.beginPath();
+        ctx.arc(heartCenter.x, visualCenterY, ringBaseR * 1.12, elapsed * 0.08, elapsed * 0.08 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        for (let i = 0; i < bgMotes.length; i++) {
+          const m = bgMotes[i];
+          const mx = ((m.x + m.vx * elapsed + Math.sin(elapsed * 0.9 + m.phase) * 14) % width + width) % width;
+          const my = ((m.y + m.vy * elapsed) % height + height) % height;
+          const twinkle = 0.45 + 0.55 * Math.sin(elapsed * m.speed + m.phase);
+          const distToCenter = Math.hypot(mx - heartCenter.x, my - visualCenterY);
+          const centerMask = clamp(distToCenter / (heartScale * 14), 0.32, 1.0);
+
+          ctx.globalAlpha = m.alpha * twinkle * centerMask;
+          ctx.fillStyle = '#ff1e38';
+
+          if (m.glyph) {
+            ctx.font = `400 ${Math.round(m.size)}px 'JetBrains Mono', monospace`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(m.glyph, mx, my);
+          } else {
+            ctx.beginPath();
+            ctx.arc(mx, my, m.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+
+        const isMobile = width < 640;
+        const fontSize = Math.max(9.5, Math.round(heartScale * (isMobile ? 0.64 : 0.58)));
+
+        ctx.save();
+        ctx.translate(heartCenter.x, heartCenter.y);
+        ctx.scale(beat, beat);
+        ctx.translate(-heartCenter.x, -heartCenter.y);
+
+        ctx.font = `700 ${fontSize}px 'JetBrains Mono', 'Courier New', monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // Contorno exterior en rojo puro #ff1e38
+        for (let i = 0; i < perimeterItems.length; i++) {
+          const item = perimeterItems[i];
+          const p = clamp(visiblePerim - i, 0, 1);
+          if (p <= 0.01) continue;
+
+          const shimmer = readyP > 0 ? 0.90 + 0.10 * Math.sin(elapsed * 4.0 - item.idx * 0.35) : 1.0;
+          ctx.globalAlpha = p * shimmer;
+          ctx.fillStyle = '#ff1e38';
+          ctx.shadowColor = 'rgba(255, 30, 56, 0.88)';
+          ctx.shadowBlur = p < 0.85 ? 12 : 6;
+          ctx.fillText(item.text, item.x, item.y);
+        }
+
+        // Relleno interior en rojo puro #ff1e38 (con margen de seguridad frente al contorno)
+        for (let i = 0; i < interiorItems.length; i++) {
+          const item = interiorItems[i];
+          const p = clamp(visibleFill - i, 0, 1);
+          if (p <= 0.01) continue;
+
+          const scanPulse = readyP > 0
+            ? 0.86 + 0.14 * Math.sin(elapsed * 4.2 - item.row * 0.45 + item.col * 0.25)
+            : 1.0;
+
+          ctx.globalAlpha = p * scanPulse;
+          ctx.fillStyle = '#ff1e38';
+          ctx.shadowColor = 'rgba(255, 30, 56, 0.72)';
+          ctx.shadowBlur = p < 0.85 ? 10 : 3;
+          ctx.fillText(item.text, item.x, item.y);
+        }
+
+        ctx.restore();
+      }
+
+      return { reset, resize, update };
+    })();
+
+    /**
+     * ============================================================================
+     * ESCENA 3: MANOS ESCULTÓRICAS ASCII CON HILO ROJO FORMANDO UN CORAZÓN
+     * ============================================================================
+     */
+    const HandsRedThreadScene = (() => {
+      const canvas = document.getElementById('hands-thread-canvas');
+      const ctx = canvas.getContext('2d');
+      let width = 0;
+      let height = 0;
+      let dpr = 1;
+      let ambientDust = [];
+
+      function initAmbientDust() {
+        ambientDust = [];
+        const count = width < 640 ? 45 : 75;
+        for (let i = 0; i < count; i++) {
+          ambientDust.push({
+            x: Math.random() * width,
+            y: Math.random() * height,
+            vy: -(4 + Math.random() * 11),
+            vx: (Math.random() - 0.5) * 4,
+            r: 0.8 + Math.random() * 1.6,
+            alpha: 0.12 + Math.random() * 0.32,
+            phase: Math.random() * Math.PI * 2,
+            isCrimson: i % 3 !== 0
+          });
+        }
+      }
+
+      function resize() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        initAmbientDust();
+      }
+
+      function drawSculptedAsciiLimb(pts, radii, stepY, charWidth, jointIndices = []) {
+        for (let s = 0; s < pts.length - 1; s++) {
+          const p0 = pts[s];
+          const p1 = pts[s + 1];
+          const r0 = radii[s];
+          const r1 = radii[s + 1];
+
+          const dist = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+          const steps = Math.max(2, Math.ceil(dist / stepY));
+
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const cx = lerp(p0.x, p1.x, t);
+            const cy = lerp(p0.y, p1.y, t);
+            const isJoint = jointIndices.includes(s) && t < 0.24;
+            const jointBump = isJoint ? 1.08 : 1.0;
+            const r = lerp(r0, r1, t) * jointBump;
+
+            const cols = Math.max(2, Math.round((r * 2) / charWidth));
+            const startX = cx - ((cols - 1) * charWidth) * 0.5;
+
+            for (let c = 0; c < cols; c++) {
+              const norm = cols === 1 ? 0 : (c / (cols - 1)) * 2 - 1;
+              const absN = Math.abs(norm);
+
+              let ch = '=';
+              let color = '#cfd4dc';
+              if (isJoint && absN < 0.55) {
+                ch = '+';
+                color = '#e2e8f0';
+              } else if (absN > 0.86) {
+                ch = '.';
+                color = '#646c7a';
+              } else if (absN > 0.66) {
+                ch = ':';
+                color = '#8b94a3';
+              } else if (absN > 0.42) {
+                ch = '-';
+                color = '#aeb7c4';
+              } else if (absN > 0.16) {
+                ch = '=';
+                color = '#d5dce6';
+              } else {
+                ch = '#';
+                color = '#f8fafc';
+              }
+
+              ctx.fillStyle = color;
+              ctx.fillText(ch, startX + c * charWidth, cy);
+            }
+          }
+        }
+      }
+
+      function drawSculpturalHand(cx, baseY, scale, side, stepY, charWidth, floatY) {
+        const mx = (vx) => cx + vx * side * scale;
+        const my = (vy) => baseY + vy * scale + floatY;
+
+        drawSculptedAsciiLimb(
+          [
+            { x: mx(-275), y: my(130) },
+            { x: mx(-212), y: my(96) },
+            { x: mx(-155), y: my(68) }
+          ],
+          [16.5 * scale, 12.8 * scale, 10.4 * scale],
+          stepY,
+          charWidth,
+          [2]
+        );
+
+        const palmSpines = [
+          {
+            pts: [
+              { x: mx(-155), y: my(64) },
+              { x: mx(-122), y: my(44) },
+              { x: mx(-94), y: my(28) }
+            ],
+            r: [9.5 * scale, 10.6 * scale, 8.6 * scale],
+            joints: [2]
+          },
+          {
+            pts: [
+              { x: mx(-152), y: my(71) },
+              { x: mx(-118), y: my(55) },
+              { x: mx(-92), y: my(42) }
+            ],
+            r: [10.0 * scale, 11.6 * scale, 9.0 * scale],
+            joints: [1]
+          },
+          {
+            pts: [
+              { x: mx(-148), y: my(78) },
+              { x: mx(-116), y: my(66) },
+              { x: mx(-96), y: my(56) }
+            ],
+            r: [8.5 * scale, 9.5 * scale, 7.5 * scale],
+            joints: []
+          }
+        ];
+        palmSpines.forEach((sp) => drawSculptedAsciiLimb(sp.pts, sp.r, stepY, charWidth, sp.joints));
+
+        drawSculptedAsciiLimb(
+          [
+            { x: mx(-142), y: my(56) },
+            { x: mx(-124), y: my(34) },
+            { x: mx(-108), y: my(16) },
+            { x: mx(-96), y: my(4) }
+          ],
+          [5.6 * scale, 4.4 * scale, 3.5 * scale, 2.5 * scale],
+          stepY,
+          charWidth,
+          [1, 2]
+        );
+
+        const indexTip = { x: mx(-42), y: my(-14) };
+        drawSculptedAsciiLimb(
+          [
+            { x: mx(-94), y: my(28) },
+            { x: mx(-76), y: my(13) },
+            { x: mx(-58), y: my(-1) },
+            indexTip
+          ],
+          [4.6 * scale, 3.8 * scale, 3.0 * scale, 2.2 * scale],
+          stepY,
+          charWidth,
+          [1, 2]
+        );
+
+        drawSculptedAsciiLimb(
+          [
+            { x: mx(-92), y: my(40) },
+            { x: mx(-74), y: my(33) },
+            { x: mx(-64), y: my(42) },
+            { x: mx(-72), y: my(54) }
+          ],
+          [4.3 * scale, 3.5 * scale, 2.8 * scale, 2.1 * scale],
+          stepY,
+          charWidth,
+          [1, 2]
+        );
+
+        drawSculptedAsciiLimb(
+          [
+            { x: mx(-94), y: my(50) },
+            { x: mx(-78), y: my(46) },
+            { x: mx(-71), y: my(56) },
+            { x: mx(-80), y: my(66) }
+          ],
+          [4.0 * scale, 3.2 * scale, 2.6 * scale, 1.9 * scale],
+          stepY,
+          charWidth,
+          [1, 2]
+        );
+
+        drawSculptedAsciiLimb(
+          [
+            { x: mx(-98), y: my(60) },
+            { x: mx(-85), y: my(58) },
+            { x: mx(-80), y: my(67) },
+            { x: mx(-88), y: my(75) }
+          ],
+          [3.5 * scale, 2.8 * scale, 2.2 * scale, 1.7 * scale],
+          stepY,
+          charWidth,
+          [1]
+        );
+
+        return { indexTip };
+      }
+
+      function drawFingertipThreadLoop(tip, scale, side, elapsed) {
+        const glyphs = ['*', 'o', '+'];
+        for (let k = -2; k <= 2; k++) {
+          const ox = k * 2.1 * scale;
+          const oy = Math.sin(k * 0.9 + elapsed * 3) * 1.4 * scale + 2.5 * scale;
+          ctx.fillStyle = k === 0 ? '#ff758f' : '#ff1e38';
+          ctx.fillText(glyphs[Math.abs(k) % glyphs.length], tip.x + ox * side, tip.y + oy);
+        }
+      }
+
+      function evalSymmetricHeart(t) {
+        const s = Math.sin(t);
+        const x = 16 * s * s * s;
+        const y = 13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t);
+        return { x, y };
+      }
+
+      function cubicBezier(p0, p1, p2, p3, t) {
+        const u = 1 - t;
+        const tt = t * t;
+        const uu = u * u;
+        const uuu = uu * u;
+        const ttt = tt * t;
+        return {
+          x: uuu * p0.x + 3 * uu * t * p1.x + 3 * u * tt * p2.x + ttt * p3.x,
+          y: uuu * p0.y + 3 * uu * t * p1.y + 3 * u * tt * p2.y + ttt * p3.y
+        };
+      }
+
+      function reset() {
+        resize();
+      }
+
+      function update(elapsed) {
+        if (!width || !height) resize();
+
+        ctx.clearRect(0, 0, width, height);
+        ctx.fillStyle = '#040406';
+        ctx.fillRect(0, 0, width, height);
+
+        const cx = width * 0.5;
+        const isMobile = width < 640;
+        const minDim = Math.min(width, height);
+        const scale = isMobile ? minDim / 470 : minDim / 640;
+
+        const handsBaseY = height * 0.72;
+        const heartCenterY = handsBaseY - 178 * scale;
+
+        const weaveP = smoothstep(3.2, 12.2, elapsed);
+        const completeP = smoothstep(11.6, 13.2, elapsed);
+
+        ctx.save();
+        const backGlow = ctx.createRadialGradient(
+          cx, heartCenterY, 8,
+          cx, heartCenterY, 210 * scale
+        );
+        const glowStrength = 0.08 + weaveP * 0.16 + completeP * 0.06;
+        backGlow.addColorStop(0.0, `rgba(220, 20, 48, ${glowStrength})`);
+        backGlow.addColorStop(0.55, `rgba(115, 10, 28, ${glowStrength * 0.45})`);
+        backGlow.addColorStop(1.0, 'rgba(4, 4, 6, 0)');
+        ctx.fillStyle = backGlow;
+        ctx.fillRect(0, 0, width, height);
+
+        for (let i = 0; i < ambientDust.length; i++) {
+          const d = ambientDust[i];
+          const dx = ((d.x + d.vx * elapsed + Math.sin(elapsed * 0.8 + d.phase) * 10) % width + width) % width;
+          const dy = ((d.y + d.vy * elapsed) % height + height) % height;
+          const twinkle = 0.45 + 0.55 * Math.sin(elapsed * 2.2 + d.phase);
+          ctx.globalAlpha = d.alpha * twinkle;
+          ctx.fillStyle = d.isCrimson ? '#ff2a45' : '#94a3b8';
+          ctx.beginPath();
+          ctx.arc(dx, dy, d.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        const fontSize = Math.max(8.5, Math.round(11.2 * scale));
+        const stepY = fontSize * 0.86;
+        const charWidth = fontSize * 0.58;
+
+        ctx.font = `700 ${fontSize}px 'JetBrains Mono', 'Courier New', monospace`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        const enterP = smoothstep(0.0, 2.4, elapsed);
+        const slideX = lerp(width * 0.42, 0, enterP);
+        const gentleFloat = Math.sin(elapsed * 2.0) * 2.2 * scale;
+
+        const leftHand = drawSculpturalHand(cx - slideX, handsBaseY, scale, -1, stepY, charWidth, gentleFloat);
+        const rightHand = drawSculpturalHand(cx + slideX, handsBaseY, scale, 1, stepY, charWidth, gentleFloat);
+
+        const slackP = smoothstep(1.8, 3.2, elapsed);
+        const heartbeat = 1 + completeP * (Math.pow(Math.sin(elapsed * 3.2), 6) * 0.036);
+
+        if (slackP > 0.05) {
+          ctx.save();
+          ctx.globalAlpha = slackP;
+          ctx.shadowColor = 'rgba(255, 30, 56, 0.9)';
+          ctx.shadowBlur = 8;
+          drawFingertipThreadLoop(leftHand.indexTip, scale, -1, elapsed);
+          drawFingertipThreadLoop(rightHand.indexTip, scale, 1, elapsed);
+          ctx.restore();
+        }
+
+        if (slackP > 0.01 && weaveP < 0.25) {
+          const bridgeAlpha = slackP * (1 - smoothstep(3.2, 4.2, elapsed));
+          const sag = (1 - weaveP * 4) * 14 * scale;
+          const samples = 42;
+
+          ctx.save();
+          ctx.globalAlpha = bridgeAlpha;
+          for (let i = 0; i <= samples; i++) {
+            const t = i / samples;
+            const px = lerp(leftHand.indexTip.x, rightHand.indexTip.x, t);
+            const py = lerp(leftHand.indexTip.y, rightHand.indexTip.y, t) + Math.sin(t * Math.PI) * sag;
+            ctx.fillStyle = '#ff1e38';
+            ctx.fillText(i % 2 === 0 ? '-' : '.', px, py);
+          }
+          ctx.restore();
+        }
+
+        if (weaveP > 0.005) {
+          const hScale = (isMobile ? 6.6 : 8.4) * scale;
+          const bottomTipMath = evalSymmetricHeart(Math.PI);
+          const heartBottomPt = {
+            x: cx + bottomTipMath.x * hScale,
+            y: heartCenterY - bottomTipMath.y * hScale
+          };
+
+          const crossPt = {
+            x: cx,
+            y: lerp(leftHand.indexTip.y, heartBottomPt.y, 0.56)
+          };
+
+          const rightThreadPts = [];
+          const leftThreadPts = [];
+
+          const stemSamples = 28;
+          for (let i = 0; i <= stemSamples; i++) {
+            const t = i / stemSamples;
+            rightThreadPts.push(
+              cubicBezier(
+                leftHand.indexTip,
+                { x: lerp(leftHand.indexTip.x, crossPt.x, 0.65), y: leftHand.indexTip.y - 10 * scale },
+                { x: crossPt.x + 8 * scale, y: lerp(crossPt.y, heartBottomPt.y, 0.5) },
+                heartBottomPt,
+                t
+              )
+            );
+            leftThreadPts.push(
+              cubicBezier(
+                rightHand.indexTip,
+                { x: lerp(rightHand.indexTip.x, crossPt.x, 0.65), y: rightHand.indexTip.y - 10 * scale },
+                { x: crossPt.x - 8 * scale, y: lerp(crossPt.y, heartBottomPt.y, 0.5) },
+                heartBottomPt,
+                t
+              )
+            );
+          }
+
+          const heartSamples = 82;
+          for (let i = 1; i <= heartSamples; i++) {
+            const u = i / heartSamples;
+
+            const tRight = lerp(Math.PI, 0, u);
+            const ptR = evalSymmetricHeart(tRight);
+            rightThreadPts.push({
+              x: cx + ptR.x * hScale,
+              y: heartCenterY - ptR.y * hScale
+            });
+
+            const tLeft = lerp(Math.PI, Math.PI * 2, u);
+            const ptL = evalSymmetricHeart(tLeft);
+            leftThreadPts.push({
+              x: cx + ptL.x * hScale,
+              y: heartCenterY - ptL.y * hScale
+            });
+          }
+
+          const totalPts = rightThreadPts.length;
+          const visiblePts = Math.floor(totalPts * weaveP);
+
+          ctx.save();
+          ctx.translate(cx, heartCenterY);
+          ctx.scale(heartbeat, heartbeat);
+          ctx.translate(-cx, -heartCenterY);
+
+          const threadGlyphs = ['*', '+', 'o', ':', '.'];
+
+          for (let i = 0; i < visiblePts; i++) {
+            const isNeedleTip = i >= visiblePts - 3;
+            const glyphIdx = Math.floor((i + elapsed * 9) % threadGlyphs.length);
+            const ch = isNeedleTip ? '*' : threadGlyphs[glyphIdx];
+
+            const shimmer = completeP > 0
+              ? 0.84 + 0.16 * Math.sin(elapsed * 4.8 - i * 0.25)
+              : 1.0;
+
+            ctx.globalAlpha = shimmer;
+            ctx.fillStyle = isNeedleTip ? '#ff9eb0' : (i % 3 === 0 ? '#ff4d6d' : '#ff1e38');
+            ctx.shadowColor = 'rgba(255, 30, 56, 0.92)';
+            ctx.shadowBlur = isNeedleTip ? 15 : 8;
+
+            const rPt = rightThreadPts[i];
+            const lPt = leftThreadPts[i];
+            ctx.fillText(ch, rPt.x, rPt.y);
+            ctx.fillText(ch, lPt.x, lPt.y);
+
+            if (i > 4 && i % 2 === 0 && !isNeedleTip) {
+              const braidOffset = Math.sin(i * 0.55 - elapsed * 4.0) * 2.4 * scale;
+              ctx.globalAlpha = shimmer * 0.58;
+              ctx.fillStyle = '#ff758f';
+              ctx.fillText('·', rPt.x + braidOffset, rPt.y - braidOffset * 0.5);
+              ctx.fillText('·', lPt.x - braidOffset, lPt.y - braidOffset * 0.5);
+            }
+          }
+
+          if (visiblePts > 14) {
+            const knotPulse = 0.65 + 0.35 * Math.sin(elapsed * 5.0);
+            ctx.globalAlpha = knotPulse;
+            ctx.fillStyle = '#ffb3c1';
+            ctx.shadowBlur = 12;
+            ctx.fillText('✦', crossPt.x, crossPt.y);
+          }
+
+          ctx.restore();
+        }
+      }
+
+      return { reset, resize, update };
+    })();
+
+    /**
+     * ============================================================================
+     * ESCENA 4: CARTA DEL PRIMER MES
+     * ============================================================================
+     */
+    const LetterScene = (() => {
+      const container = sceneContainers[3];
+      const scroller = container.querySelector('.letter-scroll');
+      const btnUp = document.getElementById('btn-scroll-up');
+      const btnDown = document.getElementById('btn-scroll-down');
+      let manualHoldDir = 0;
+
+      function scrollByStep(deltaY) {
+        if (!scroller) return;
+        scroller.scrollBy({ top: deltaY, behavior: 'smooth' });
+      }
+
+      function installControls() {
+        if (!scroller) return;
+
+        // Evita que la rueda o el toque sean capturados por otros gestos de la escena.
+        scroller.addEventListener('wheel', (e) => {
+          e.stopPropagation();
+        }, { passive: true });
+
+        scroller.addEventListener('touchmove', (e) => {
+          e.stopPropagation();
+        }, { passive: true });
+
+        const bindHold = (btn, dir) => {
+          if (!btn) return;
+          btn.addEventListener('click', () => {
+            scrollByStep(dir * 140);
+            bumpHudVisibility();
+          });
+          btn.addEventListener('pointerdown', () => { manualHoldDir = dir; });
+          ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => {
+            btn.addEventListener(ev, () => { manualHoldDir = 0; });
+          });
+        };
+
+        bindHold(btnUp, -1);
+        bindHold(btnDown, 1);
+      }
+
+      function reset() {
+        manualHoldDir = 0;
+        if (scroller) scroller.scrollTop = 0;
+      }
+
+      function resize() {}
+
+      function update(_elapsed, _totalDuration) {
+        if (!scroller) return;
+        if (manualHoldDir !== 0 && !AppState.paused) {
+          scroller.scrollTop += manualHoldDir * 7;
+        }
+      }
+
+      installControls();
+      return { reset, resize, update };
+    })();
+
+    /**
+     * ============================================================================
+     * ORQUESTADOR DE ESCENAS Y BUCLE PRINCIPAL
+     * ============================================================================
+     */
+    const SceneOrchestrator = (() => {
+      const scenes = [BouquetScene, MultilingualHeartScene, HandsRedThreadScene, LetterScene];
+
+      function goTo(index, resetElapsed = true) {
+        const nextIdx = ((index % scenes.length) + scenes.length) % scenes.length;
+        AppState.currentScene = nextIdx;
+
+        if (resetElapsed) {
+          AppState.sceneElapsed = 0;
+          scenes[nextIdx].reset();
+        }
+
+        sceneContainers.forEach((el, idx) => {
+          el.classList.toggle('active', idx === nextIdx);
+        });
+
+        sceneTabs.forEach((tab, idx) => {
+          tab.classList.toggle('active-tab', idx === nextIdx);
+          tab.classList.toggle('text-neutral-300', idx !== nextIdx);
+        });
+
+        updateProgressBars();
+        bumpHudVisibility();
+      }
+
+      function updateProgressBars() {
+        const dur = AppState.durations[AppState.currentScene] || 20;
+        const pct = clamp((AppState.sceneElapsed / dur) * 100, 0, 100);
+
+        progressBars.forEach((bar, idx) => {
+          if (idx < AppState.currentScene) {
+            bar.style.width = '100%';
+          } else if (idx === AppState.currentScene) {
+            bar.style.width = `${pct}%`;
+          } else {
+            bar.style.width = '0%';
+          }
+        });
+      }
+
+      function handleResize() {
+        BouquetScene.resize();
+        MultilingualHeartScene.resize();
+        HandsRedThreadScene.resize();
+        LetterScene.resize();
+      }
+
+      function init() {
+        BouquetScene.init();
+        MultilingualHeartScene.resize();
+        HandsRedThreadScene.resize();
+        LetterScene.resize();
+
+        sceneTabs.forEach((tab) => {
+          tab.addEventListener('click', () => {
+            const idx = Number(tab.dataset.goto);
+            goTo(idx, true);
+          });
+        });
+
+        btnReplayScene.addEventListener('click', () => {
+          goTo(AppState.currentScene, true);
+        });
+
+        btnPause.addEventListener('click', () => {
+          AppState.paused = !AppState.paused;
+          iconPause.textContent = AppState.paused ? '▶' : '❚❚';
+          UserAudioPlayer.setPaused(AppState.paused);
+          bumpHudVisibility();
+        });
+
+        window.addEventListener('resize', handleResize);
+        bumpHudVisibility();
+
+        UserAudioPlayer.installListeners();
+        UserAudioPlayer.tryPlay();
+
+        AppState.lastTimestamp = performance.now();
+        requestAnimationFrame(loop);
+      }
+
+      function loop(now) {
+        const dt = Math.min((now - AppState.lastTimestamp) / 1000, 0.1);
+        AppState.lastTimestamp = now;
+
+        if (!AppState.paused) {
+          AppState.sceneElapsed += dt;
+          const dur = AppState.durations[AppState.currentScene];
+
+          if (AppState.sceneElapsed >= dur) {
+            goTo(AppState.currentScene + 1, true);
+          }
+        }
+
+        const idx = AppState.currentScene;
+        scenes[idx].update(AppState.sceneElapsed, AppState.durations[idx]);
+        updateProgressBars();
+
+        requestAnimationFrame(loop);
+      }
+
+      return { init, goTo };
+    })();
+
+    window.addEventListener('load', () => {
+      SceneOrchestrator.init();
+    });
+  </script>
+</body>
+</html>
