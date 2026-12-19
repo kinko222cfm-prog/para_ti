@@ -111,14 +111,35 @@
       background: rgba(255, 42, 69, 0.45);
       border-radius: 9999px;
     }
+
+    #sound-unlock {
+      position: fixed;
+      left: 50%;
+      bottom: 88px;
+      z-index: 100;
+      transform: translateX(-50%);
+      min-width: 172px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(10, 10, 10, 0.86);
+      color: white;
+      border-radius: 999px;
+      padding: 11px 18px;
+      font-size: 13px;
+      cursor: pointer;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+    }
+
+    #sound-unlock.hidden {
+      display: none;
+    }
   </style>
 </head>
 <body class="bg-black text-white antialiased">
 
   <!-- Audio ambiental de fondo -->
-  <audio id="bg-audio" autoplay loop preload="auto" playsinline>
-    <source src="in-the-pool.mp3" type="audio/mpeg" />
-  </audio>
+  <audio id="bg-audio" src="audio.mp3" type="audio/mpeg" autoplay loop preload="auto" playsinline></audio>
+  <button id="sound-unlock" type="button" hidden>♪ Activar sonido</button>
   <input id="audio-file-input" type="file" accept="audio/*" class="hidden" />
 
   <!-- ESCENA 1: Ramo Buchón 3D desde vista superior inclinada (Three.js WebGL) -->
@@ -206,7 +227,7 @@
 
       <button id="btn-load-audio" class="glass-pill px-3 py-1.5 rounded-full text-[11px] text-neutral-300 flex items-center gap-1 cursor-pointer" title="Cargar tu archivo de audio">
         <span>♪</span>
-        <span id="audio-label">Audio</span>
+        <span id="audio-label">audio.mp3</span>
       </button>
     </div>
   </footer>
@@ -252,7 +273,12 @@
     const audioFileInput = document.getElementById('audio-file-input');
     const audioLabel = document.getElementById('audio-label');
     const bgAudio = document.getElementById('bg-audio');
+    const soundUnlock = document.getElementById('sound-unlock');
     bgAudio.volume = 0.75;
+
+    function updateSoundUnlock() {
+      soundUnlock.hidden = !bgAudio.paused || AppState.paused;
+    }
 
     function smoothstep(edge0, edge1, x) {
       const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -293,8 +319,9 @@
         if (!bgAudio.src || userPaused || AppState.paused) return;
         try {
           await bgAudio.play();
+          soundUnlock.hidden = true;
         } catch {
-          // Respaldo automático en la primera interacción del usuario.
+          soundUnlock.hidden = false;
         }
       }
 
@@ -315,12 +342,20 @@
         userPaused = paused;
         if (paused) {
           bgAudio.pause();
+          soundUnlock.hidden = true;
         } else {
           tryPlay();
         }
       }
 
       function installListeners() {
+        soundUnlock.addEventListener('click', async () => {
+          userPaused = false;
+          bgAudio.muted = false;
+          bgAudio.volume = 0.75;
+          await tryPlay();
+        });
+
         btnLoadAudio.addEventListener('click', () => {
           audioFileInput.click();
           bumpHudVisibility();
